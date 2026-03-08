@@ -1,0 +1,1081 @@
+// PMRS Enterprise OS - Prisma Schema
+// Multi-tenant institutional governance platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===========================================
+// 1. TENANT AND IDENTITY LAYER
+// ===========================================
+
+model Tenant {
+  id               String   @id @default(uuid())
+  tenantName       String   @map("tenant_name")
+  tenantCode       String   @unique @map("tenant_code")
+  tenantType       String   @map("tenant_type") // e.g. "college", "university", "training_center"
+  country          String
+  regulatorRequired Boolean @default(true) @map("regulator_required")
+  subscriptionPlan String   @default("standard") @map("subscription_plan")
+  status           String   @default("active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  users                   User[]
+  roles                   Role[]
+  departments             Department[]
+  programs                Program[]
+  courses                 Course[]
+  courseVersions           CourseVersion[]
+  cohorts                 Cohort[]
+  students                Student[]
+  trainers                Trainer[]
+  trainerCourseAssignments TrainerCourseAssignment[]
+  applications            Application[]
+  applicationDocuments    ApplicationDocument[]
+  enrollments             Enrollment[]
+  registrations           Registration[]
+  attendanceSessions      AttendanceSession[]
+  attendanceRecords       AttendanceRecord[]
+  assessments             Assessment[]
+  assessmentSubmissions   AssessmentSubmission[]
+  assessmentResults       AssessmentResult[]
+  curriculumChangeRequests CurriculumChangeRequest[]
+  curriculumReviews       CurriculumReview[]
+  ministrySubmissions     MinistrySubmission[]
+  ministryDecisions       MinistryDecision[]
+  messageThreads          MessageThread[]
+  threadParticipants      ThreadParticipant[]
+  messages                Message[]
+  escalations             Escalation[]
+  escalationHistory       EscalationHistory[]
+  incidents               Incident[]
+  riskRegister            RiskRegister[]
+  policies                Policy[]
+  policyVersions          PolicyVersion[]
+  policyAcknowledgements  PolicyAcknowledgement[]
+  audits                  Audit[]
+  employees               Employee[]
+  leaveRequests           LeaveRequest[]
+  payrollRuns             PayrollRun[]
+  studentInvoices         StudentInvoice[]
+  payments                Payment[]
+  expenseRecords          ExpenseRecord[]
+  auditLogs               AuditLog[]
+  loginLogs               LoginLog[]
+  apiKeys                 ApiKey[]
+  webhookEvents           WebhookEvent[]
+  userRoles               UserRole[]
+  rolePermissions         RolePermission[]
+  notifications           Notification[]
+
+  @@map("tenants")
+}
+
+model User {
+  id             String   @id @default(uuid())
+  tenantId       String   @map("tenant_id")
+  firstName      String   @map("first_name")
+  lastName       String   @map("last_name")
+  email          String
+  phone          String?
+  passwordHash   String?  @map("password_hash")
+  authProviderId String?  @map("auth_provider_id")
+  mfaEnabled     Boolean  @default(false) @map("mfa_enabled")
+  status         String   @default("active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdBy      String?  @map("created_by")
+  updatedBy      String?  @map("updated_by")
+
+  // Relations
+  tenant                   Tenant              @relation(fields: [tenantId], references: [id])
+  userRoles                UserRole[]
+  student                  Student?
+  trainer                  Trainer?
+  employee                 Employee?
+  loginLogs                LoginLog[]
+  auditLogs                AuditLog[]
+  messagesSent             Message[]           @relation("MessageSender")
+  threadParticipants       ThreadParticipant[]
+  messageThreadsCreated    MessageThread[]     @relation("ThreadCreator")
+  escalationsInitiated     Escalation[]
+  incidentsReported        Incident[]          @relation("IncidentReporter")
+  incidentsAssigned        Incident[]          @relation("IncidentAssignee")
+  riskRegisterOwned        RiskRegister[]
+  policyAcknowledgements   PolicyAcknowledgement[]
+  curriculumChangeRequests CurriculumChangeRequest[]
+  curriculumReviews        CurriculumReview[]
+  notifications            Notification[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@map("users")
+}
+
+model Role {
+  id       String @id @default(uuid())
+  tenantId String @map("tenant_id")
+  roleName String @map("role_name")
+  roleType String @map("role_type") // e.g. "system", "custom"
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id])
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@unique([tenantId, roleName])
+  @@map("roles")
+}
+
+model Permission {
+  id             String @id @default(uuid())
+  permissionKey  String @unique @map("permission_key")
+  permissionName String @map("permission_name")
+  moduleName     String @map("module_name")
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  id       String @id @default(uuid())
+  tenantId String @map("tenant_id")
+  userId   String @map("user_id")
+  roleId   String @map("role_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+  role   Role   @relation(fields: [roleId], references: [id])
+
+  @@unique([tenantId, userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  id           String @id @default(uuid())
+  roleId       String @map("role_id")
+  permissionId String @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  tenantId String @map("tenant_id")
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Department {
+  id                 String  @id @default(uuid())
+  tenantId           String  @map("tenant_id")
+  departmentName     String  @map("department_name")
+  departmentType     String  @map("department_type")
+  parentDepartmentId String? @map("parent_department_id")
+  status             String  @default("active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+  createdBy          String?  @map("created_by")
+  updatedBy          String?  @map("updated_by")
+
+  tenant           Tenant      @relation(fields: [tenantId], references: [id])
+  parentDepartment Department? @relation("DepartmentHierarchy", fields: [parentDepartmentId], references: [id])
+  childDepartments Department[] @relation("DepartmentHierarchy")
+  programs         Program[]
+  trainers         Trainer[]
+  employees        Employee[]
+  expenseRecords   ExpenseRecord[]
+
+  @@index([tenantId])
+  @@map("departments")
+}
+
+// ===========================================
+// 2. ACADEMIC / PROGRAM OPERATIONS LAYER
+// ===========================================
+
+model Program {
+  id                 String   @id @default(uuid())
+  tenantId           String   @map("tenant_id")
+  programName        String   @map("program_name")
+  code               String
+  departmentId       String   @map("department_id")
+  qualificationLevel String   @map("qualification_level")
+  status             String   @default("active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+  createdBy          String?  @map("created_by")
+  updatedBy          String?  @map("updated_by")
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  department   Department   @relation(fields: [departmentId], references: [id])
+  courses      Course[]
+  cohorts      Cohort[]
+  students     Student[]
+  applications Application[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("programs")
+}
+
+model Course {
+  id               String  @id @default(uuid())
+  tenantId         String  @map("tenant_id")
+  programId        String  @map("program_id")
+  courseName       String  @map("course_name")
+  courseCode        String  @map("course_code")
+  currentVersionId String? @map("current_version_id")
+  approvalStatus   String  @default("draft") @map("approval_status")
+  deliveryStatus   String  @default("inactive") @map("delivery_status")
+  status           String  @default("active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  createdBy        String?  @map("created_by")
+  updatedBy        String?  @map("updated_by")
+
+  tenant                   Tenant                    @relation(fields: [tenantId], references: [id])
+  program                  Program                   @relation(fields: [programId], references: [id])
+  courseVersions           CourseVersion[]
+  trainerCourseAssignments TrainerCourseAssignment[]
+  enrollments              Enrollment[]
+  attendanceSessions       AttendanceSession[]
+  assessments              Assessment[]
+  curriculumChangeRequests CurriculumChangeRequest[]
+
+  @@unique([tenantId, courseCode])
+  @@index([tenantId])
+  @@map("courses")
+}
+
+model CourseVersion {
+  id                  String   @id @default(uuid())
+  tenantId            String   @map("tenant_id")
+  courseId             String   @map("course_id")
+  versionNumber       Int      @map("version_number")
+  learningOutcomes    String?  @map("learning_outcomes") @db.Text
+  assessmentFramework String?  @map("assessment_framework") @db.Text
+  syllabusDocumentUrl String?  @map("syllabus_document_url")
+  approvalStatus      String   @default("draft") @map("approval_status")
+  effectiveDate       DateTime? @map("effective_date")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  createdBy           String?  @map("created_by")
+  updatedBy           String?  @map("updated_by")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  course Course @relation(fields: [courseId], references: [id])
+
+  @@unique([courseId, versionNumber])
+  @@index([tenantId])
+  @@map("course_versions")
+}
+
+model Cohort {
+  id         String   @id @default(uuid())
+  tenantId   String   @map("tenant_id")
+  programId  String   @map("program_id")
+  cohortName String   @map("cohort_name")
+  startDate  DateTime @map("start_date")
+  endDate    DateTime @map("end_date")
+  intakeYear Int      @map("intake_year")
+  status     String   @default("active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdBy  String?  @map("created_by")
+  updatedBy  String?  @map("updated_by")
+
+  tenant                   Tenant                    @relation(fields: [tenantId], references: [id])
+  program                  Program                   @relation(fields: [programId], references: [id])
+  students                 Student[]
+  enrollments              Enrollment[]
+  trainerCourseAssignments TrainerCourseAssignment[]
+  attendanceSessions       AttendanceSession[]
+
+  @@index([tenantId])
+  @@map("cohorts")
+}
+
+model Student {
+  id            String   @id @default(uuid())
+  tenantId      String   @map("tenant_id")
+  userId        String   @unique @map("user_id")
+  studentNumber String   @map("student_number")
+  admissionDate DateTime @map("admission_date")
+  programId     String   @map("program_id")
+  cohortId      String?  @map("cohort_id")
+  status        String   @default("active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  createdBy     String?  @map("created_by")
+  updatedBy     String?  @map("updated_by")
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id])
+  user                User                 @relation(fields: [userId], references: [id])
+  program             Program              @relation(fields: [programId], references: [id])
+  cohort              Cohort?              @relation(fields: [cohortId], references: [id])
+  enrollments         Enrollment[]
+  attendanceRecords   AttendanceRecord[]
+  assessmentSubmissions AssessmentSubmission[]
+  assessmentResults   AssessmentResult[]
+  studentInvoices     StudentInvoice[]
+  registrations       Registration[]
+
+  @@unique([tenantId, studentNumber])
+  @@index([tenantId])
+  @@map("students")
+}
+
+model Trainer {
+  id             String @id @default(uuid())
+  tenantId       String @map("tenant_id")
+  userId         String @unique @map("user_id")
+  staffNumber    String @map("staff_number")
+  departmentId   String @map("department_id")
+  employmentType String @map("employment_type")
+  status         String @default("active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdBy      String?  @map("created_by")
+  updatedBy      String?  @map("updated_by")
+
+  tenant                   Tenant                    @relation(fields: [tenantId], references: [id])
+  user                     User                      @relation(fields: [userId], references: [id])
+  department               Department                @relation(fields: [departmentId], references: [id])
+  trainerCourseAssignments TrainerCourseAssignment[]
+  attendanceSessions       AttendanceSession[]
+
+  @@unique([tenantId, staffNumber])
+  @@index([tenantId])
+  @@map("trainers")
+}
+
+model TrainerCourseAssignment {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  trainerId    String   @map("trainer_id")
+  courseId      String   @map("course_id")
+  cohortId     String   @map("cohort_id")
+  assignedDate DateTime @map("assigned_date")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  trainer Trainer @relation(fields: [trainerId], references: [id])
+  course  Course  @relation(fields: [courseId], references: [id])
+  cohort  Cohort  @relation(fields: [cohortId], references: [id])
+
+  @@index([tenantId])
+  @@map("trainer_course_assignments")
+}
+
+// ===========================================
+// 3. REGISTRATION AND ADMISSIONS LAYER
+// ===========================================
+
+model Application {
+  id                String   @id @default(uuid())
+  tenantId          String   @map("tenant_id")
+  applicantName     String   @map("applicant_name")
+  applicantEmail    String   @map("applicant_email")
+  applicantPhone    String?  @map("applicant_phone")
+  programId         String   @map("program_id")
+  applicationStatus String   @default("submitted") @map("application_status")
+  submittedAt       DateTime @default(now()) @map("submitted_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdBy         String?  @map("created_by")
+  updatedBy         String?  @map("updated_by")
+
+  tenant               Tenant                @relation(fields: [tenantId], references: [id])
+  program              Program               @relation(fields: [programId], references: [id])
+  applicationDocuments ApplicationDocument[]
+
+  @@index([tenantId])
+  @@map("applications")
+}
+
+model ApplicationDocument {
+  id                 String @id @default(uuid())
+  tenantId           String @map("tenant_id")
+  applicationId      String @map("application_id")
+  documentType       String @map("document_type")
+  fileUrl            String @map("file_url")
+  verificationStatus String @default("pending") @map("verification_status")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  application Application @relation(fields: [applicationId], references: [id])
+
+  @@index([tenantId])
+  @@map("application_documents")
+}
+
+model Enrollment {
+  id               String   @id @default(uuid())
+  tenantId         String   @map("tenant_id")
+  studentId        String   @map("student_id")
+  courseId          String   @map("course_id")
+  cohortId         String   @map("cohort_id")
+  enrollmentStatus String   @default("active") @map("enrollment_status")
+  enrolledAt       DateTime @default(now()) @map("enrolled_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  createdBy        String?  @map("created_by")
+  updatedBy        String?  @map("updated_by")
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  student Student @relation(fields: [studentId], references: [id])
+  course  Course  @relation(fields: [courseId], references: [id])
+  cohort  Cohort  @relation(fields: [cohortId], references: [id])
+
+  @@index([tenantId])
+  @@map("enrollments")
+}
+
+model Registration {
+  id                 String    @id @default(uuid())
+  tenantId           String    @map("tenant_id")
+  studentId          String    @map("student_id")
+  intakePeriod       String    @map("intake_period")
+  registrationStatus String    @default("pending") @map("registration_status")
+  approvedBy         String?   @map("approved_by")
+  approvedAt         DateTime? @map("approved_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  student Student @relation(fields: [studentId], references: [id])
+
+  @@index([tenantId])
+  @@map("registrations")
+}
+
+// ===========================================
+// 4. ATTENDANCE, ASSESSMENT, AND PERFORMANCE
+// ===========================================
+
+model AttendanceSession {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  courseId      String   @map("course_id")
+  cohortId     String   @map("cohort_id")
+  trainerId    String   @map("trainer_id")
+  sessionDate  DateTime @map("session_date")
+  sessionTopic String?  @map("session_topic")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdBy    String?  @map("created_by")
+  updatedBy    String?  @map("updated_by")
+
+  tenant            Tenant             @relation(fields: [tenantId], references: [id])
+  course            Course             @relation(fields: [courseId], references: [id])
+  cohort            Cohort             @relation(fields: [cohortId], references: [id])
+  trainer           Trainer            @relation(fields: [trainerId], references: [id])
+  attendanceRecords AttendanceRecord[]
+
+  @@index([tenantId])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id                  String  @id @default(uuid())
+  tenantId            String  @map("tenant_id")
+  attendanceSessionId String  @map("attendance_session_id")
+  studentId           String  @map("student_id")
+  attendanceStatus    String  @map("attendance_status") // present, absent, late, excused
+  remarks             String? @db.Text
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  tenant            Tenant            @relation(fields: [tenantId], references: [id])
+  attendanceSession AttendanceSession @relation(fields: [attendanceSessionId], references: [id])
+  student           Student           @relation(fields: [studentId], references: [id])
+
+  @@index([tenantId])
+  @@map("attendance_records")
+}
+
+model Assessment {
+  id             String   @id @default(uuid())
+  tenantId       String   @map("tenant_id")
+  courseId        String   @map("course_id")
+  assessmentName String   @map("assessment_name")
+  assessmentType String   @map("assessment_type") // exam, assignment, project, quiz
+  weight         Float
+  dueDate        DateTime @map("due_date")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdBy      String?  @map("created_by")
+  updatedBy      String?  @map("updated_by")
+
+  tenant                Tenant                 @relation(fields: [tenantId], references: [id])
+  course                Course                 @relation(fields: [courseId], references: [id])
+  assessmentSubmissions AssessmentSubmission[]
+  assessmentResults     AssessmentResult[]
+
+  @@index([tenantId])
+  @@map("assessments")
+}
+
+model AssessmentSubmission {
+  id            String    @id @default(uuid())
+  tenantId      String    @map("tenant_id")
+  assessmentId  String    @map("assessment_id")
+  studentId     String    @map("student_id")
+  submittedAt   DateTime  @default(now()) @map("submitted_at")
+  submissionUrl String?   @map("submission_url")
+  gradingStatus String    @default("pending") @map("grading_status")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  assessment Assessment @relation(fields: [assessmentId], references: [id])
+  student    Student    @relation(fields: [studentId], references: [id])
+
+  @@index([tenantId])
+  @@map("assessment_submissions")
+}
+
+model AssessmentResult {
+  id           String    @id @default(uuid())
+  tenantId     String    @map("tenant_id")
+  assessmentId String    @map("assessment_id")
+  studentId    String    @map("student_id")
+  score        Float?
+  grade        String?
+  gradedBy     String?   @map("graded_by")
+  gradedAt     DateTime? @map("graded_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  assessment Assessment @relation(fields: [assessmentId], references: [id])
+  student    Student    @relation(fields: [studentId], references: [id])
+
+  @@index([tenantId])
+  @@map("assessment_results")
+}
+
+// ===========================================
+// 5. CURRICULUM GOVERNANCE AND MINISTRY APPROVALS
+// ===========================================
+
+model CurriculumChangeRequest {
+  id                String   @id @default(uuid())
+  tenantId          String   @map("tenant_id")
+  courseId           String   @map("course_id")
+  requestedBy       String   @map("requested_by")
+  changeType        String   @map("change_type") // new, update, retire
+  justification     String   @db.Text
+  proposedVersionId String?  @map("proposed_version_id")
+  workflowStatus    String   @default("draft") @map("workflow_status")
+  submittedAt       DateTime? @map("submitted_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  tenant              Tenant              @relation(fields: [tenantId], references: [id])
+  course              Course              @relation(fields: [courseId], references: [id])
+  requestedByUser     User                @relation(fields: [requestedBy], references: [id])
+  curriculumReviews   CurriculumReview[]
+  ministrySubmissions MinistrySubmission[]
+
+  @@index([tenantId])
+  @@map("curriculum_change_requests")
+}
+
+model CurriculumReview {
+  id              String   @id @default(uuid())
+  tenantId        String   @map("tenant_id")
+  changeRequestId String   @map("change_request_id")
+  reviewerRole    String   @map("reviewer_role")
+  reviewerId      String   @map("reviewer_id")
+  decision        String   // approved, rejected, changes_requested
+  comments        String?  @db.Text
+  reviewedAt      DateTime @default(now()) @map("reviewed_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  tenant        Tenant                  @relation(fields: [tenantId], references: [id])
+  changeRequest CurriculumChangeRequest @relation(fields: [changeRequestId], references: [id])
+  reviewer      User                    @relation(fields: [reviewerId], references: [id])
+
+  @@index([tenantId])
+  @@map("curriculum_reviews")
+}
+
+model MinistrySubmission {
+  id                  String    @id @default(uuid())
+  tenantId            String    @map("tenant_id")
+  changeRequestId     String    @map("change_request_id")
+  ministryReferenceNo String?   @map("ministry_reference_no")
+  submissionDate      DateTime  @default(now()) @map("submission_date")
+  ministryStatus      String    @default("submitted") @map("ministry_status")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  tenant            Tenant                  @relation(fields: [tenantId], references: [id])
+  changeRequest     CurriculumChangeRequest @relation(fields: [changeRequestId], references: [id])
+  ministryDecisions MinistryDecision[]
+
+  @@index([tenantId])
+  @@map("ministry_submissions")
+}
+
+model MinistryDecision {
+  id                   String    @id @default(uuid())
+  tenantId             String    @map("tenant_id")
+  ministrySubmissionId String    @map("ministry_submission_id")
+  decision             String    // approved, rejected, returned
+  decisionNotes        String?   @map("decision_notes") @db.Text
+  effectiveDate        DateTime? @map("effective_date")
+  decidedAt            DateTime  @default(now()) @map("decided_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  tenant             Tenant             @relation(fields: [tenantId], references: [id])
+  ministrySubmission MinistrySubmission @relation(fields: [ministrySubmissionId], references: [id])
+
+  @@index([tenantId])
+  @@map("ministry_decisions")
+}
+
+// ===========================================
+// 6. MESSAGING AND ESCALATION
+// ===========================================
+
+model MessageThread {
+  id              String   @id @default(uuid())
+  tenantId        String   @map("tenant_id")
+  threadType      String   @map("thread_type") // direct, program, department, announcement, escalation
+  relatedModule   String?  @map("related_module")
+  relatedRecordId String?  @map("related_record_id")
+  createdBy       String   @map("created_by")
+  visibilityScope String   @map("visibility_scope") // private, program, department, institution
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  tenant             Tenant              @relation(fields: [tenantId], references: [id])
+  creator            User                @relation("ThreadCreator", fields: [createdBy], references: [id])
+  threadParticipants ThreadParticipant[]
+  messages           Message[]
+
+  @@index([tenantId])
+  @@map("message_threads")
+}
+
+model ThreadParticipant {
+  id              String @id @default(uuid())
+  tenantId        String @map("tenant_id")
+  threadId        String @map("thread_id")
+  userId          String @map("user_id")
+  participantRole String @map("participant_role")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id])
+  thread MessageThread @relation(fields: [threadId], references: [id])
+  user   User          @relation(fields: [userId], references: [id])
+
+  @@unique([threadId, userId])
+  @@index([tenantId])
+  @@map("thread_participants")
+}
+
+model Message {
+  id            String   @id @default(uuid())
+  tenantId      String   @map("tenant_id")
+  threadId      String   @map("thread_id")
+  senderId      String   @map("sender_id")
+  messageBody   String   @map("message_body") @db.Text
+  attachmentUrl String?  @map("attachment_url")
+  sentAt        DateTime @default(now()) @map("sent_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id])
+  thread MessageThread @relation(fields: [threadId], references: [id])
+  sender User          @relation("MessageSender", fields: [senderId], references: [id])
+
+  @@index([tenantId])
+  @@map("messages")
+}
+
+model Escalation {
+  id               String   @id @default(uuid())
+  tenantId         String   @map("tenant_id")
+  sourceModule     String   @map("source_module")
+  sourceRecordId   String   @map("source_record_id")
+  initiatedBy      String   @map("initiated_by")
+  currentLevel     String   @map("current_level")
+  escalationStatus String   @default("open") @map("escalation_status")
+  priority         String   @default("medium")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  tenant            Tenant              @relation(fields: [tenantId], references: [id])
+  initiator         User                @relation(fields: [initiatedBy], references: [id])
+  escalationHistory EscalationHistory[]
+
+  @@index([tenantId])
+  @@map("escalations")
+}
+
+model EscalationHistory {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  escalationId String   @map("escalation_id")
+  fromRole     String   @map("from_role")
+  toRole       String   @map("to_role")
+  actionTaken  String   @map("action_taken")
+  actionNotes  String?  @map("action_notes") @db.Text
+  actionAt     DateTime @default(now()) @map("action_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  escalation Escalation @relation(fields: [escalationId], references: [id])
+
+  @@index([tenantId])
+  @@map("escalation_history")
+}
+
+// ===========================================
+// 7. COMPLIANCE, RISK, INCIDENTS, POLICIES
+// ===========================================
+
+model Incident {
+  id           String    @id @default(uuid())
+  tenantId     String    @map("tenant_id")
+  incidentType String    @map("incident_type")
+  severity     String
+  reportedBy   String    @map("reported_by")
+  assignedTo   String?   @map("assigned_to")
+  description  String    @db.Text
+  status       String    @default("open")
+  occurredAt   DateTime  @map("occurred_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  reporter User   @relation("IncidentReporter", fields: [reportedBy], references: [id])
+  assignee User?  @relation("IncidentAssignee", fields: [assignedTo], references: [id])
+
+  @@index([tenantId])
+  @@map("incidents")
+}
+
+model RiskRegister {
+  id             String @id @default(uuid())
+  tenantId       String @map("tenant_id")
+  riskTitle      String @map("risk_title")
+  riskCategory   String @map("risk_category")
+  likelihood     String
+  impact         String
+  mitigationPlan String? @map("mitigation_plan") @db.Text
+  ownerId        String  @map("owner_id")
+  status         String  @default("active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  owner  User   @relation(fields: [ownerId], references: [id])
+
+  @@index([tenantId])
+  @@map("risk_register")
+}
+
+model Policy {
+  id               String  @id @default(uuid())
+  tenantId         String  @map("tenant_id")
+  policyTitle      String  @map("policy_title")
+  policyCategory   String  @map("policy_category")
+  currentVersionId String? @map("current_version_id")
+  approvalStatus   String  @default("draft") @map("approval_status")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  createdBy        String?  @map("created_by")
+  updatedBy        String?  @map("updated_by")
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+  policyVersions PolicyVersion[]
+
+  @@index([tenantId])
+  @@map("policies")
+}
+
+model PolicyVersion {
+  id            String    @id @default(uuid())
+  tenantId      String    @map("tenant_id")
+  policyId      String    @map("policy_id")
+  versionNo     Int       @map("version_no")
+  documentUrl   String    @map("document_url")
+  effectiveDate DateTime  @map("effective_date")
+  approvedBy    String?   @map("approved_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  tenant                 Tenant                  @relation(fields: [tenantId], references: [id])
+  policy                 Policy                  @relation(fields: [policyId], references: [id])
+  policyAcknowledgements PolicyAcknowledgement[]
+
+  @@unique([policyId, versionNo])
+  @@index([tenantId])
+  @@map("policy_versions")
+}
+
+model PolicyAcknowledgement {
+  id              String   @id @default(uuid())
+  tenantId        String   @map("tenant_id")
+  policyVersionId String   @map("policy_version_id")
+  userId          String   @map("user_id")
+  acknowledgedAt  DateTime @default(now()) @map("acknowledged_at")
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  policyVersion PolicyVersion @relation(fields: [policyVersionId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+
+  @@unique([policyVersionId, userId])
+  @@index([tenantId])
+  @@map("policy_acknowledgements")
+}
+
+model Audit {
+  id         String    @id @default(uuid())
+  tenantId   String    @map("tenant_id")
+  auditType  String    @map("audit_type")
+  auditScope String    @map("audit_scope")
+  startDate  DateTime  @map("start_date")
+  endDate    DateTime? @map("end_date")
+  status     String    @default("planned")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("audits")
+}
+
+// ===========================================
+// 8. HR AND FINANCE
+// ===========================================
+
+model Employee {
+  id              String    @id @default(uuid())
+  tenantId        String    @map("tenant_id")
+  userId          String    @unique @map("user_id")
+  departmentId    String    @map("department_id")
+  employmentStart DateTime  @map("employment_start")
+  employmentEnd   DateTime? @map("employment_end")
+  contractType    String    @map("contract_type")
+  supervisorId    String?   @map("supervisor_id")
+  status          String    @default("active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+  department    Department    @relation(fields: [departmentId], references: [id])
+  leaveRequests LeaveRequest[]
+
+  @@index([tenantId])
+  @@map("employees")
+}
+
+model LeaveRequest {
+  id             String    @id @default(uuid())
+  tenantId       String    @map("tenant_id")
+  employeeId     String    @map("employee_id")
+  leaveType      String    @map("leave_type")
+  startDate      DateTime  @map("start_date")
+  endDate        DateTime  @map("end_date")
+  approvalStatus String    @default("pending") @map("approval_status")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([tenantId])
+  @@map("leave_requests")
+}
+
+model PayrollRun {
+  id            String   @id @default(uuid())
+  tenantId      String   @map("tenant_id")
+  payrollPeriod String   @map("payroll_period")
+  processedBy   String?  @map("processed_by")
+  processedAt   DateTime? @map("processed_at")
+  status        String   @default("draft")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("payroll_runs")
+}
+
+model StudentInvoice {
+  id            String   @id @default(uuid())
+  tenantId      String   @map("tenant_id")
+  studentId     String   @map("student_id")
+  invoiceNo     String   @map("invoice_no")
+  amount        Float
+  dueDate       DateTime @map("due_date")
+  paymentStatus String   @default("unpaid") @map("payment_status")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  student  Student   @relation(fields: [studentId], references: [id])
+  payments Payment[]
+
+  @@unique([tenantId, invoiceNo])
+  @@index([tenantId])
+  @@map("student_invoices")
+}
+
+model Payment {
+  id               String   @id @default(uuid())
+  tenantId         String   @map("tenant_id")
+  invoiceId        String   @map("invoice_id")
+  amountPaid       Float    @map("amount_paid")
+  paymentMethod    String   @map("payment_method")
+  paymentReference String?  @map("payment_reference")
+  paidAt           DateTime @default(now()) @map("paid_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id])
+  invoice StudentInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([tenantId])
+  @@map("payments")
+}
+
+model ExpenseRecord {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  departmentId String   @map("department_id")
+  expenseType  String   @map("expense_type")
+  amount       Float
+  approvedBy   String?  @map("approved_by")
+  expenseDate  DateTime @map("expense_date")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  department Department @relation(fields: [departmentId], references: [id])
+
+  @@index([tenantId])
+  @@map("expense_records")
+}
+
+// ===========================================
+// 9. AUDIT AND SYSTEM CONTROLS
+// ===========================================
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  tenantId       String   @map("tenant_id")
+  userId         String   @map("user_id")
+  actionType     String   @map("action_type")
+  moduleName     String   @map("module_name")
+  recordType     String   @map("record_type")
+  recordId       String   @map("record_id")
+  beforeStateJson String? @map("before_state_json") @db.Text
+  afterStateJson  String? @map("after_state_json") @db.Text
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  actionAt       DateTime @default(now()) @map("action_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([actionAt])
+  @@map("audit_logs")
+}
+
+model LoginLog {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")
+  userId      String   @map("user_id")
+  loginStatus String   @map("login_status") // success, failed, locked
+  ipAddress   String?  @map("ip_address")
+  deviceInfo  String?  @map("device_info")
+  loggedAt    DateTime @default(now()) @map("logged_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@map("login_logs")
+}
+
+model ApiKey {
+  id        String    @id @default(uuid())
+  tenantId  String    @map("tenant_id")
+  keyName   String    @map("key_name")
+  keyHash   String    @map("key_hash")
+  scopes    String    // comma-separated scopes
+  status    String    @default("active")
+  expiresAt DateTime? @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("api_keys")
+}
+
+model WebhookEvent {
+  id             String    @id @default(uuid())
+  tenantId       String    @map("tenant_id")
+  eventName      String    @map("event_name")
+  payloadJson    String    @map("payload_json") @db.Text
+  deliveryStatus String    @default("pending") @map("delivery_status")
+  deliveredAt    DateTime? @map("delivered_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("webhook_events")
+}
+
+// ===========================================
+// NOTIFICATIONS
+// ===========================================
+
+model Notification {
+  id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")
+  userId      String    @map("user_id")
+  title       String
+  body        String    @db.Text
+  channel     String    // in_app, email, sms, push
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([userId])
+  @@map("notifications")
+}

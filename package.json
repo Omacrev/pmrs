@@ -1,0 +1,28 @@
+{
+  "name": "pmrs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PMRS Enterprise OS - Institutional Governance Platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev -w apps/backend",
+    "dev:web": "npm run dev -w apps/web",
+    "build:backend": "npm run build -w apps/backend",
+    "build:web": "npm run build -w apps/web",
+    "build": "npm run build:backend && npm run build:web",
+    "lint": "npm run lint -w apps/backend && npm run lint -w apps/web",
+    "test": "npm run test -w apps/backend",
+    "db:generate": "npm run db:generate -w apps/backend",
+    "db:migrate": "npm run db:migrate -w apps/backend",
+    "db:push": "npm run db:push -w apps/backend",
+    "db:seed": "npm run db:seed -w apps/backend",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
